@@ -1,5 +1,5 @@
 # Lua Unicode for Windows
-Patched Lua library to add UTF-8 support on Windows.
+Patched Lua and LuaJIT libraries to add UTF-8 support on Windows.
 
 [Lua](https://www.lua.org/) is portable due to limiting itself to ANSI C APIs.
 Lua does not care about character encoding, its strings are essentially binary
@@ -69,12 +69,69 @@ Run `build-all.ps1` in the resulting source tree to create zip archives for both
 These zip archives will have a subdirectory containing all files (unlike the
 LuaBinaries project which puts all files in the top-level directory).
 
+## LuaJIT support
+
+The same UTF-8 wrappers work with [LuaJIT](https://luajit.org/) 2.1.x.
+LuaJIT renames several library source files compared to standard Lua, and the
+wrappers handle both naming conventions:
+
+| Feature | Standard Lua | LuaJIT |
+|---------|-------------|--------|
+| I/O library | `liolib_c` | `lib_io_c` |
+| OS library | `loslib_c` | `lib_os_c` |
+| Package loader | `loadlib_c` | `lib_package_c` |
+| File loading | `lauxlib_c` | `lj_load_c` |
+| Executable | `lua_c` / `luac_c` | `luajit_c` (already defined) |
+
+LuaJIT's `luajit.c` already defines `#define luajit_c` before including
+`lua.h`, so no additional source patching is required.
+
+LuaJIT's package loader uses the `LJ_WIN_LOADLIBA` macro (defined in
+`lj_arch.h` as `LoadLibraryExA(...)`), so the `LoadLibraryExA` wrapper is
+picked up automatically.
+
+### Building LuaJIT with UTF-8 support
+
+Prepare the LuaJIT source tree (downloads LuaJIT 2.1.0-beta3 from GitHub if
+not already present):
+
+    cmake -P prepare-sources-luajit.cmake
+
+This patches `src/luaconf.h`, `src/msvcbuild.bat`, and `src/Makefile`, then
+copies the wrapper files into `LuaJIT-2.1.0-beta3/src/`.
+
+**MSVC build (x64):**
+
+    cd LuaJIT-2.1.0-beta3\src
+    # Open a "VS x64 Native Tools Command Prompt" first
+    msvcbuild.bat
+
+**MinGW / GCC build:**
+
+    cd LuaJIT-2.1.0-beta3/src
+    make
+
+## Compiler compatibility
+
+The patches and build scripts do not depend on a specific compiler version.
+They have been tested with:
+
+- **MSVC** (Visual Studio 2015 / vc14 and later, via VCRUNTIME140.dll)
+- **MinGW-w64** (GCC on Windows via MSYS2)
+
+The `CMakeLists.txt` uses `MSVC_TOOLSET_VERSION` (requires CMake 3.12) to
+embed the toolset version in the zip package name, but will fall back gracefully
+on older CMake versions.
+
 ## License
 Lua is Copyright © 1994–2018 Lua.org, PUC-Rio. See the sources for details on
 the MIT license.
+
+LuaJIT is Copyright © 2005-2023 Mike Pall. See the LuaJIT sources for details.
 
 The extra changes from this project (additional sources, build scripts and
 documentation files) are
 
     Copyright (c) 2018 Peter Wu <peter@lekensteyn.nl>
     SPDX-License-Identifier: (GPL-2.0-or-later OR MIT)
+
