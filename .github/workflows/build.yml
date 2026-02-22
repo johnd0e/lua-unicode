@@ -1,0 +1,142 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# Restrict the default GITHUB_TOKEN permissions.
+permissions:
+  contents: read
+
+jobs:
+  # ---- Standard Lua 5.2.4 with MSVC (x64 and Win32) -------------------------
+  lua-msvc:
+    name: Lua ${{ matrix.arch }} MSVC
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, Win32]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare Lua sources
+        run: cmake -P prepare-sources.cmake
+
+      - name: Configure
+        run: >
+          cmake -S lua-5.2.4 -B build
+          -A ${{ matrix.arch }}
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+
+      - name: Build
+        run: cmake --build build --config RelWithDebInfo
+
+      - name: Smoke test
+        run: build\RelWithDebInfo\lua52.exe -v
+
+  # ---- Standard Lua 5.2.4 with MinGW ----------------------------------------
+  lua-mingw:
+    name: Lua x64 MinGW
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            make
+
+      - name: Prepare Lua sources
+        run: cmake -P prepare-sources.cmake
+
+      - name: Configure
+        run: cmake -S lua-5.2.4 -B build -G "Unix Makefiles"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Smoke test
+        run: build/lua52.exe -v
+
+  # ---- LuaJIT with MSVC (x64 and x86) ---------------------------------------
+  luajit-msvc:
+    name: LuaJIT ${{ matrix.arch }} MSVC
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            vcvars_arch: x64
+          - arch: x86
+            vcvars_arch: x86
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get LuaJIT sources
+        run: >
+          git clone --depth 1 --branch v2.1.0-beta3
+          https://github.com/LuaJIT/LuaJIT.git LuaJIT-2.1.0-beta3
+
+      - name: Prepare LuaJIT sources
+        run: cmake -DOUTPUT_DIR=. -P prepare-sources-luajit.cmake
+
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.vcvars_arch }}
+
+      - name: Build with MSVC
+        working-directory: LuaJIT-2.1.0-beta3/src
+        shell: cmd
+        run: msvcbuild.bat
+
+      - name: Smoke test
+        working-directory: LuaJIT-2.1.0-beta3/src
+        run: .\luajit.exe -v
+
+  # ---- LuaJIT with MinGW (x64) -----------------------------------------------
+  luajit-mingw:
+    name: LuaJIT x64 MinGW
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            make
+
+      - name: Get LuaJIT sources
+        run: >
+          git clone --depth 1 --branch v2.1.0-beta3
+          https://github.com/LuaJIT/LuaJIT.git LuaJIT-2.1.0-beta3
+
+      - name: Prepare LuaJIT sources
+        run: cmake -DOUTPUT_DIR=. -P prepare-sources-luajit.cmake
+
+      - name: Build LuaJIT with MinGW
+        working-directory: LuaJIT-2.1.0-beta3/src
+        # The Makefile has been patched by prepare-sources-luajit.cmake to
+        # compile and link utf8_wmain.o into luajit.exe.
+        run: make
+
+      - name: Smoke test
+        working-directory: LuaJIT-2.1.0-beta3/src
+        run: ./luajit.exe -v
