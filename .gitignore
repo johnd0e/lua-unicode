@@ -1,0 +1,10 @@
+# CodeQL detection artifact
+_codeql_detected_source_root
+
+# Build directories and generated source trees
+build/
+build*/
+lua-*/
+LuaJIT-*/
+*.zip
+*.tar.gz
